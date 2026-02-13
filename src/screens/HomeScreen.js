@@ -132,7 +132,7 @@ export default function HomeScreen({ route, navigation }) {
         });
       }
 
-      await simulateAIProcessing(photo, selectedMode);
+      await processImageWithBackend(photo, selectedMode);
 
     } catch (error) {
       console.error('Error capturing:', error);
@@ -142,23 +142,115 @@ export default function HomeScreen({ route, navigation }) {
     }
   };
 
-  const simulateAIProcessing = async (photo, mode) => {
-    await new Promise(resolve => setTimeout(resolve, 2000));
+  // Use localhost for Web, 10.0.2.2 for Android Emulator, or specific IP for physical device
+  const API_URL = Platform.OS === 'web'
+    ? 'http://127.0.0.1:5000'
+    : 'http://10.0.2.2:5000'; // Default for Android Emulator
 
+  const processImageWithBackend = async (photo, mode) => {
+    try {
+      if (mode === 'Scene Narration') {
+        // Create a timeout controller to abort if backend is too slow (5 seconds)
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+        const response = await fetch(`${API_URL}/api/yolo/detect`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            frame: `data:image/jpeg;base64,${photo.base64}`,
+          }),
+          signal: controller.signal,
+        });
+
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          let errorMsg = 'Network response was not ok';
+          try {
+            const errorData = await response.json();
+            errorMsg = errorData.error || `Server status: ${response.status}`;
+          } catch (e) {
+            errorMsg = `Server error: ${response.status}`;
+          }
+          throw new Error(errorMsg);
+        }
+
+        const data = await response.json();
+        const objects = data.objects;
+        const persons = data.persons;
+
+        // Construct Narrative
+        let narrative = "";
+
+        if (persons.length > 0) {
+          narrative += `${persons.length} person${persons.length > 1 ? 's' : ''} detected. `;
+          persons.forEach(p => {
+            if (p.distance) narrative += `Person at ${p.distance}. `;
+          });
+        }
+
+        if (objects.length > 0) {
+          // Group objects by label
+          const objectCounts = {};
+          objects.forEach(obj => {
+            if (!objectCounts[obj.label]) objectCounts[obj.label] = [];
+            objectCounts[obj.label].push(obj.distance);
+          });
+
+          Object.keys(objectCounts).forEach(label => {
+            const distances = objectCounts[label].filter(d => d).join(', ');
+            narrative += `Found ${label} ${distances ? 'at ' + distances : ''}. `;
+          });
+        }
+
+        if (!narrative) {
+          narrative = "No objects detected clearly.";
+        }
+
+        setResult(narrative);
+        speakResult(narrative);
+
+      } else if (mode === 'Text Reading') {
+        // Placeholder for Text Reading (OCR) if backend supports it
+        // Currently falling back to simulation for Text if backend doesn't have specific OCR route yet
+        // If you have an OCR route, add it here based on yolo_service capabilities
+        const mockResult = 'Identifying text... (Backend OCR not yet connected)';
+        setResult(mockResult);
+        speakResult(mockResult);
+      }
+
+    } catch (error) {
+      console.error('Backend Error:', error);
+      // Fallback to simulation so app doesn't crash for user
+      await simulateAIProcessing(photo, mode, error.message);
+    }
+  };
+
+  const simulateAIProcessing = async (photo, mode, errorMessage = 'Backend disconnected') => {
+    // Keep as fallback
+    await new Promise(resolve => setTimeout(resolve, 1000));
     let mockResult = '';
 
+    // Add the specific error to the message for debugging
+    const errorPrefix = `Error: ${errorMessage}. Simulating: `;
+
     if (mode === 'Scene Narration') {
-      mockResult = 'The scene shows a well-lit room with a desk and chair. There is a window on the left side letting in natural light.';
-    } else if (mode === 'Text Reading') {
-      mockResult = 'State Bank of India. Branch: Gandhi Nagar. Please maintain social distancing.';
+      mockResult = errorPrefix + 'Room with a chair.';
+    } else {
+      mockResult = errorPrefix + 'Text detected.';
     }
-
     setResult(mockResult);
+    speakResult(mockResult);
+  };
 
+  const speakResult = (text) => {
     if (!isWeb && Speech) {
-      Speech.speak(mockResult, { language: 'en', pitch: 1.0, rate: 0.9 });
+      Speech.speak(text, { language: 'en', pitch: 1.0, rate: 0.9 });
     } else if (isWeb && 'speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(mockResult);
+      const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'en-US';
       window.speechSynthesis.speak(utterance);
     }

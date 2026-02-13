@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "AI Vision Narrator",
+    "slug": "ai-vision-narrator",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#2196F3"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "This app uses the camera to describe scenes and read text for visually impaired users.",
+        "NSMicrophoneUsageDescription": "This app uses the microphone for voice input."
+      }
+    },
+    "android": {
+      "package": "com.visionapp.narrator",
+      "adaptiveIcon": {
+        "backgroundColor": "#2196F3"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
